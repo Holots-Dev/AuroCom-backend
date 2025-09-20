@@ -4,7 +4,7 @@ const path = require("path");
 const handlebars = require("handlebars");
 
 // Create transporter
-const transporter = nodemailer.createTransporter({
+const transporter = nodemailer.createTransport({
   host: process.env.EMAIL_HOST,
   port: process.env.EMAIL_PORT,
   secure: false,

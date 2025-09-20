@@ -258,3 +258,20 @@ exports.helpfulReview = async (req, res, next) => {
     next(error);
   }
 };
+
+exports.getProductReviews = async (req, res, next) => {
+  try {
+    const { productId } = req.params;
+
+    const reviews = await Review.find({ product: productId, isApproved: true })
+      .populate("user", "name")
+      .sort({ createdAt: -1 });
+
+    res.json({
+      success: true,
+      data: reviews,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

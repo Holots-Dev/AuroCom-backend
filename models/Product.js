@@ -38,5 +38,14 @@ productSchema.index({ title: 'text', description: 'text', tags: 'text' });
 productSchema.index({ category: 1, subcategory: 1 });
 productSchema.index({ 'rating.average': -1 });
 productSchema.index({ createdAt: -1 });
+productSchema.pre('save', function(next) {
+  if (isNaN(this.rating.average)) {
+    this.rating.average = 0;
+  }
+  if (isNaN(this.rating.count)) {
+    this.rating.count = 0;
+  }
+  next();
+});
 
 module.exports = mongoose.model('Product', productSchema);

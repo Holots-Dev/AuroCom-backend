@@ -35,8 +35,32 @@ exports.getProducts = async (req, res, next) => {
 
     // Rating filter
     if (req.query.minRating) {
-      filter["rating.average"] = { $gte: parseFloat(req.query.minRating) };
+      const minRating = parseFloat(req.query.minRating);
+      if (!isNaN(minRating)) {
+        filter["rating.average"] = { $gte: minRating };
+      }
     }
+
+    // In the review post-save hook, add validation:
+    reviewSchema.post("save", async function () {
+      const Product = mongoose.model("Product");
+      const reviews = await mongoose.model("Review").find({
+        product: this.product,
+        isApproved: true,
+      });
+
+      if (reviews.length > 0) {
+        const ratingAvg =
+          reviews.reduce((sum, review) => sum + review.rating, 0) /
+          reviews.length;
+        const ratingCount = reviews.length;
+
+        await Product.findByIdAndUpdate(this.product, {
+          "rating.average": isNaN(ratingAvg) ? 0 : ratingAvg,
+          "rating.count": ratingCount,
+        });
+      }
+    });
 
     // Search filter
     if (req.query.search) {
