@@ -1,7 +1,11 @@
 const Order = require("../models/Order");
 const Product = require("../models/Product");
 const User = require("../models/User");
-const { addToQueue } = require("../services/queueService");
+const {
+  sendOrderConfirmationEmail,
+  sendOrderStatusUpdateEmail,
+} = require("../services/emailService");
+const { emitNewOrder, emitUserNotification } = require("../config/socket");
 
 // Create order
 exports.createOrder = async (req, res, next) => {
@@ -75,22 +79,7 @@ exports.createOrder = async (req, res, next) => {
     await order.populate("items.product", "title slug");
 
     // Send confirmation email
-    await addToQueue("email", {
-      to: req.user.email,
-      subject: "Order Confirmation",
-      template: "order-confirmation",
-      context: {
-        name: req.user.name,
-        orderId: order.orderId,
-        orderDate: order.createdAt.toLocaleDateString(),
-        total: order.total.toFixed(2),
-        items: order.items.map((item) => ({
-          name: item.name,
-          quantity: item.quantity,
-          price: item.price,
-        })),
-      },
-    });
+    await sendOrderConfirmationEmail(req.user, order);
 
     // Add notification
     const user = await User.findById(req.user._id);
@@ -101,6 +90,16 @@ exports.createOrder = async (req, res, next) => {
       link: `/orders/${order._id}`,
     });
     await user.save();
+
+    // Emit socket event for new order
+    emitNewOrder(order);
+
+    // Emit notification to user via socket
+    emitUserNotification(user._id, {
+      title: "Order Placed",
+      message: `Your order #${order.orderId} has been placed successfully.`,
+      type: "success",
+    });
 
     // Clear user's cart
     user.cart = [];
@@ -217,18 +216,7 @@ exports.updateOrderStatus = async (req, res, next) => {
 
     // Send status update email if status changed
     if (previousStatus !== orderStatus) {
-      await addToQueue("email", {
-        to: order.user.email,
-        subject: `Order Status Updated - #${order.orderId}`,
-        template: "order-status-update",
-        context: {
-          name: order.user.name,
-          orderId: order.orderId,
-          previousStatus,
-          newStatus: orderStatus,
-          trackingNumber: order.trackingNumber,
-        },
-      });
+      await sendOrderStatusUpdateEmail(order.user, order, previousStatus);
 
       // Add notification to user
       const user = await User.findById(order.user);
@@ -240,6 +228,15 @@ exports.updateOrderStatus = async (req, res, next) => {
           link: `/orders/${order._id}`,
         });
         await user.save();
+
+        // Emit socket event for order status update
+        const { getIO } = require("../config/socket");
+        const io = getIO();
+        io.to(`user-${user._id}`).emit("order-status-updated", {
+          orderId: order.orderId,
+          status: orderStatus,
+          message: `Your order status has been updated to ${orderStatus}`,
+        });
       }
     }
 
@@ -323,14 +320,9 @@ exports.cancelOrder = async (req, res, next) => {
     await order.save();
 
     // Send cancellation email
-    await addToQueue("email", {
-      to: req.user.email,
-      subject: "Order Cancelled",
-      template: "order-cancelled",
-      context: {
-        name: req.user.name,
-        orderId: order.orderId,
-      },
+    await sendEmail(req.user.email, "Order Cancelled", "order-cancelled", {
+      name: req.user.name,
+      orderId: order.orderId,
     });
 
     // Add notification

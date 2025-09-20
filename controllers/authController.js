@@ -1,8 +1,11 @@
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
-const { sendEmail } = require("../services/emailService");
-const { addToQueue } = require("../services/queueService");
+const {
+  sendVerificationEmail,
+  sendPasswordResetEmail,
+  sendPasswordChangedEmail,
+} = require("../services/emailService");
 
 // Generate tokens
 const generateTokens = (userId) => {
@@ -56,15 +59,7 @@ exports.register = async (req, res, next) => {
     // Send verification email
     const verificationUrl = `${process.env.FRONTEND_URL}/verify-email?token=${verificationToken}`;
 
-    await addToQueue("email", {
-      to: user.email,
-      subject: "Verify Your Email Address",
-      template: "verify-email",
-      context: {
-        name: user.name,
-        verificationUrl,
-      },
-    });
+    await sendVerificationEmail(user, verificationUrl);
 
     // Generate tokens
     const { accessToken, refreshToken } = generateTokens(user._id);
@@ -233,15 +228,7 @@ exports.forgotPassword = async (req, res, next) => {
     // Send reset email
     const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
 
-    await addToQueue("email", {
-      to: user.email,
-      subject: "Reset Your Password",
-      template: "reset-password",
-      context: {
-        name: user.name,
-        resetUrl,
-      },
-    });
+    await sendPasswordResetEmail(user, resetUrl);
 
     res.json({
       success: true,
@@ -277,14 +264,7 @@ exports.resetPassword = async (req, res, next) => {
     await user.save();
 
     // Send confirmation email
-    await addToQueue("email", {
-      to: user.email,
-      subject: "Password Reset Successful",
-      template: "password-reset-success",
-      context: {
-        name: user.name,
-      },
-    });
+    await sendPasswordChangedEmail(user);
 
     res.json({
       success: true,
@@ -351,15 +331,7 @@ exports.resendVerification = async (req, res, next) => {
     // Send verification email
     const verificationUrl = `${process.env.FRONTEND_URL}/verify-email?token=${verificationToken}`;
 
-    await addToQueue("email", {
-      to: user.email,
-      subject: "Verify Your Email Address",
-      template: "verify-email",
-      context: {
-        name: user.name,
-        verificationUrl,
-      },
-    });
+    await sendVerificationEmail(user, verificationUrl);
 
     res.json({
       success: true,

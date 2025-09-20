@@ -1,7 +1,8 @@
 const User = require("../models/User");
 const Order = require("../models/Order");
 const Review = require("../models/Review");
-const { addToQueue } = require("../services/queueService");
+const { sendPasswordChangedEmail } = require("../services/emailService");
+const { emitUserNotification } = require("../config/socket");
 
 // Get user profile
 exports.getProfile = async (req, res, next) => {
@@ -73,14 +74,7 @@ exports.changePassword = async (req, res, next) => {
     await user.save();
 
     // Send notification email
-    await addToQueue("email", {
-      to: user.email,
-      subject: "Password Changed",
-      template: "password-changed",
-      context: {
-        name: user.name,
-      },
-    });
+    await sendPasswordChangedEmail(user);
 
     // Add notification
     user.notifications.push({
@@ -89,6 +83,13 @@ exports.changePassword = async (req, res, next) => {
       type: "success",
     });
     await user.save();
+
+    // Emit socket notification
+    emitUserNotification(user._id, {
+      title: "Password Changed",
+      message: "Your password has been changed successfully.",
+      type: "success",
+    });
 
     res.json({
       success: true,
